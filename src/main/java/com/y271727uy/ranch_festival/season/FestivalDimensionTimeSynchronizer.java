@@ -2,10 +2,11 @@ package com.y271727uy.ranch_festival.season;
 
 import com.y271727uy.ranch_festival.Config;
 import com.y271727uy.ranch_festival.RanchFestivalMod;
-import com.y271727uy.ranch_festival.dimension.DimensionDefinition;
 import com.y271727uy.ranch_festival.dimension.DimensionRegistry;
+import java.util.List;
 import javax.annotation.ParametersAreNonnullByDefault;
 import net.minecraft.MethodsReturnNonnullByDefault;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.Level;
@@ -26,6 +27,11 @@ public final class FestivalDimensionTimeSynchronizer {
             return;
         }
 
+        List<ResourceKey<Level>> syncableDimensions = DimensionRegistry.syncableDimensions();
+        if (syncableDimensions.isEmpty()) {
+            return;
+        }
+
         MinecraftServer server = event.getServer();
         if (server == null) {
             return;
@@ -37,20 +43,11 @@ public final class FestivalDimensionTimeSynchronizer {
         }
 
         long overworldDayTime = overworld.getDayTime();
-        for (DimensionDefinition definition : DimensionRegistry.all()) {
-            if (definition.getStructureDimension() == null || Level.OVERWORLD.equals(definition.getStructureDimension())) {
-                continue;
-            }
-
-            ServerLevel targetLevel = server.getLevel(definition.getStructureDimension());
-            if (targetLevel == null) {
-                continue;
-            }
-
-            if (targetLevel.getDayTime() != overworldDayTime) {
+        for (int i = 0, size = syncableDimensions.size(); i < size; i++) {
+            ServerLevel targetLevel = server.getLevel(syncableDimensions.get(i));
+            if (targetLevel != null && targetLevel.getDayTime() != overworldDayTime) {
                 targetLevel.setDayTime(overworldDayTime);
             }
         }
     }
 }
-

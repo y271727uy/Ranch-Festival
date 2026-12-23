@@ -31,9 +31,6 @@ public class RanchFestivalMod {
 
         // Register config
         context.registerConfig(ModConfig.Type.COMMON, Config.SEASON_SPEC);
-        
-        // Register config event listeners
-        modEventBus.register(Config.class);
     }
 
 }

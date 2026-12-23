@@ -1,6 +1,7 @@
 package com.y271727uy.ranch_festival.dimension;
 
 import com.y271727uy.ranch_festival.season.SeasonAccessChecker;
+import com.y271727uy.ranch_festival.season.SeasonApiHelper;
 import javax.annotation.ParametersAreNonnullByDefault;
 import net.minecraft.MethodsReturnNonnullByDefault;
 import net.minecraft.network.chat.Component;
@@ -37,13 +38,14 @@ public final class DimensionHandler {
             return InteractionResultHolder.success(itemStack);
         }
 
-        var seasonInfo = SeasonAccessChecker.getSeasonState(world);
-        Season season = seasonInfo.getSeason();
-        Season.SubSeason subSeason = seasonInfo.getSubSeason();
-        int day = SeasonAccessChecker.getDayOfSeason(world);
-        boolean accessAllowed = SeasonAccessChecker.isDimensionAccessAllowed(world, definition);
+        SeasonApiHelper.SeasonSnapshot snapshot = SeasonAccessChecker.getSeasonSnapshot(world);
+        if (snapshot == null) {
+            player.displayClientMessage(Component.translatable("ranch_festival.message.serene_seasons_unavailable"), false);
+            return InteractionResultHolder.fail(itemStack);
+        }
 
-        displaySeasonInfo(player, season, subSeason, day, accessAllowed, definition);
+        boolean accessAllowed = SeasonAccessChecker.isDimensionAccessAllowed(snapshot, definition);
+        displaySeasonInfo(player, snapshot.season(), snapshot.subSeason(), snapshot.dayOfSeason(), accessAllowed, definition);
 
         if (!accessAllowed) {
             player.displayClientMessage(
@@ -62,8 +64,8 @@ public final class DimensionHandler {
 
     private static void displaySeasonInfo(Player player, Season season, Season.SubSeason subSeason, int day, boolean accessAllowed, DimensionDefinition definition) {
         player.displayClientMessage(Component.translatable("ranch_festival.message.season_info.title"), false);
-        player.displayClientMessage(Component.translatable("ranch_festival.message.season_info.season", Component.translatable(seasonKey(season))), false);
-        player.displayClientMessage(Component.translatable("ranch_festival.message.season_info.subseason", Component.translatable(subSeasonKey(subSeason))), false);
+        player.displayClientMessage(Component.translatable("ranch_festival.message.season_info.season", Component.translatable(SeasonAccessChecker.seasonKey(season))), false);
+        player.displayClientMessage(Component.translatable("ranch_festival.message.season_info.subseason", Component.translatable(SeasonAccessChecker.subSeasonKey(subSeason))), false);
         player.displayClientMessage(Component.translatable("ranch_festival.message.season_info.day", day), false);
         player.displayClientMessage(
                 Component.translatable(
@@ -75,33 +77,4 @@ public final class DimensionHandler {
                 false
         );
     }
-
-
-    private static String seasonKey(Season season) {
-        return switch (season) {
-            case SPRING -> "ranch_festival.season.spring";
-            case SUMMER -> "ranch_festival.season.summer";
-            case AUTUMN -> "ranch_festival.season.autumn";
-            case WINTER -> "ranch_festival.season.winter";
-        };
-    }
-
-    private static String subSeasonKey(Season.SubSeason subSeason) {
-        return switch (subSeason) {
-            case EARLY_SPRING -> "ranch_festival.subseason.early_spring";
-            case MID_SPRING -> "ranch_festival.subseason.mid_spring";
-            case LATE_SPRING -> "ranch_festival.subseason.late_spring";
-            case EARLY_SUMMER -> "ranch_festival.subseason.early_summer";
-            case MID_SUMMER -> "ranch_festival.subseason.mid_summer";
-            case LATE_SUMMER -> "ranch_festival.subseason.late_summer";
-            case EARLY_AUTUMN -> "ranch_festival.subseason.early_autumn";
-            case MID_AUTUMN -> "ranch_festival.subseason.mid_autumn";
-            case LATE_AUTUMN -> "ranch_festival.subseason.late_autumn";
-            case EARLY_WINTER -> "ranch_festival.subseason.early_winter";
-            case MID_WINTER -> "ranch_festival.subseason.mid_winter";
-            case LATE_WINTER -> "ranch_festival.subseason.late_winter";
-        };
-    }
 }
-
-

@@ -30,7 +30,32 @@ class DimensionDefinition private constructor(builder: Builder) {
     val mobSpawn: Boolean? = builder.mobSpawnValue
     private val invitation: Supplier<out Item>? = builder.invitationValue
 
-    fun getInvitationItem(): Item? = invitation?.get()
+    @Volatile
+    private var cachedInvitationItem: Item? = null
+
+    private val cachedDisplayName: Component by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        val key = dimensionNameKey ?: festivalNameKey
+        if (!key.isNullOrBlank()) {
+            Component.translatable(key)
+        } else {
+            val dimensionId = structureDimension?.location()?.toString()
+            if (!dimensionId.isNullOrBlank()) {
+                Component.literal(dimensionId)
+            } else {
+                Component.translatable("ranch_festival.message.unknown_dimension")
+            }
+        }
+    }
+
+    fun getInvitationItem(): Item? {
+        val cached = cachedInvitationItem
+        if (cached != null) {
+            return cached
+        }
+        val resolved = invitation?.get() ?: return null
+        cachedInvitationItem = resolved
+        return resolved
+    }
 
     fun matchesInvitation(item: Item?): Boolean {
         return invitation != null && item != null && getInvitationItem() === item
@@ -49,24 +74,12 @@ class DimensionDefinition private constructor(builder: Builder) {
     }
 
     @Suppress("unused")
-    fun getDimensionDisplayName(): Component {
-        val key = dimensionNameKey ?: festivalNameKey
-        if (!key.isNullOrBlank()) {
-            return Component.translatable(key)
-        }
-
-        val dimensionId = structureDimension?.location()?.toString()
-        return if (!dimensionId.isNullOrBlank()) {
-            Component.literal(dimensionId)
-        } else {
-            Component.translatable("ranch_festival.message.unknown_dimension")
-        }
-    }
+    fun getDimensionDisplayName(): Component = cachedDisplayName
 
     fun resolveStructureClearBounds(level: ServerLevel, padding: Int = 3): StructureClearBounds? {
         val origin = structureAxis ?: return null
         val structureId = structure ?: return null
-        val template = level.structureManager.getOrCreate(structureId)
+        val template = level.structureManager.get(structureId).orElse(null) ?: return null
         val size = template.size
         val extra = padding.coerceAtLeast(0)
         val farCorner = origin.offset(size.x - 1, size.y - 1, size.z - 1)

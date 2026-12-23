@@ -10,7 +10,9 @@ import net.minecraft.MethodsReturnNonnullByDefault;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.saveddata.SavedData;
 
 @ParametersAreNonnullByDefault
@@ -59,9 +61,20 @@ public final class StructureGenerationController {
     }
 
     private static void generateFallbackStructure(ServerLevel level, BlockPos origin) {
+        BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
+        BlockState air = Blocks.AIR.defaultBlockState();
+        BlockState oakPlanks = Blocks.OAK_PLANKS.defaultBlockState();
+        BlockState oakLog = Blocks.OAK_LOG.defaultBlockState();
+        BlockState oakSlab = Blocks.OAK_SLAB.defaultBlockState();
+        BlockState torch = Blocks.TORCH.defaultBlockState();
+
+        int ox = origin.getX();
+        int oy = origin.getY();
+        int oz = origin.getZ();
+
         for (int x = -2; x <= 2; x++) {
             for (int z = -2; z <= 2; z++) {
-                level.setBlockAndUpdate(origin.offset(x, 0, z), Blocks.OAK_PLANKS.defaultBlockState());
+                level.setBlock(pos.set(ox + x, oy, oz + z), oakPlanks, Block.UPDATE_CLIENTS);
             }
         }
 
@@ -70,14 +83,14 @@ public final class StructureGenerationController {
                 for (int z = -2; z <= 2; z++) {
                     boolean wall = Math.abs(x) == 2 || Math.abs(z) == 2;
                     boolean door = x == 0 && z == 2 && (y == 1 || y == 2);
-                    BlockPos pos = origin.offset(x, y, z);
+                    pos.set(ox + x, oy + y, oz + z);
 
                     if (door) {
-                        level.setBlockAndUpdate(pos, Blocks.AIR.defaultBlockState());
+                        level.setBlock(pos, air, Block.UPDATE_CLIENTS);
                     } else if (wall) {
-                        level.setBlockAndUpdate(pos, Blocks.OAK_LOG.defaultBlockState());
+                        level.setBlock(pos, oakLog, Block.UPDATE_CLIENTS);
                     } else {
-                        level.setBlockAndUpdate(pos, Blocks.AIR.defaultBlockState());
+                        level.setBlock(pos, air, Block.UPDATE_CLIENTS);
                     }
                 }
             }
@@ -85,19 +98,24 @@ public final class StructureGenerationController {
 
         for (int x = -3; x <= 3; x++) {
             for (int z = -3; z <= 3; z++) {
-                level.setBlockAndUpdate(origin.offset(x, 4, z), Blocks.OAK_SLAB.defaultBlockState());
+                level.setBlock(pos.set(ox + x, oy + 4, oz + z), oakSlab, Block.UPDATE_CLIENTS);
             }
         }
 
-        level.setBlockAndUpdate(origin.offset(-1, 1, -1), Blocks.TORCH.defaultBlockState());
-        level.setBlockAndUpdate(origin.offset(1, 1, -1), Blocks.TORCH.defaultBlockState());
+        level.setBlockAndUpdate(pos.set(ox - 1, oy + 1, oz - 1), torch);
+        level.setBlockAndUpdate(pos.set(ox + 1, oy + 1, oz - 1), torch);
     }
 
     private static void clearArea(ServerLevel level, BlockPos start, BlockPos end) {
+        BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
+        BlockState air = Blocks.AIR.defaultBlockState();
         for (int x = start.getX(); x <= end.getX(); x++) {
             for (int y = start.getY(); y <= end.getY(); y++) {
                 for (int z = start.getZ(); z <= end.getZ(); z++) {
-                    level.setBlockAndUpdate(new BlockPos(x, y, z), Blocks.AIR.defaultBlockState());
+                    pos.set(x, y, z);
+                    if (!level.getBlockState(pos).isAir()) {
+                        level.setBlock(pos, air, Block.UPDATE_CLIENTS);
+                    }
                 }
             }
         }

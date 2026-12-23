@@ -45,13 +45,17 @@ public class Config
     public static int requiredDayOfSeason;
 
     @SubscribeEvent
-    public static void onLoad(ModConfigEvent event) {
-        refreshConfig();
+    public static void onLoad(ModConfigEvent.Loading event) {
+        if (event.getConfig().getSpec() == SEASON_SPEC) {
+            refreshConfig();
+        }
     }
 
     @SubscribeEvent
-    public static void onReload(ModConfigEvent event) {
-        refreshConfig();
+    public static void onReload(ModConfigEvent.Reloading event) {
+        if (event.getConfig().getSpec() == SEASON_SPEC) {
+            refreshConfig();
+        }
     }
 
     public static void refreshConfig() {

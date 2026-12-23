@@ -41,12 +41,11 @@ public final class FestivalCountdownOverlay {
                 }
             }
 
-            int remainingSeconds = FestivalCountdownClient.getRemainingSeconds();
-            if (remainingSeconds <= 0) {
+            Component message = FestivalCountdownClient.getCountdownMessage();
+            if (message == null) {
                 return;
             }
 
-            Component message = Component.translatable(FestivalCountdownClient.getCountdownKey(), remainingSeconds);
             drawCenteredMessage(graphics, minecraft.font, message, width, baseY);
         };
     }

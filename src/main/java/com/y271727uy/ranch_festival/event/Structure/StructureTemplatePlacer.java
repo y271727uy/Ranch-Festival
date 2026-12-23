@@ -24,7 +24,10 @@ public final class StructureTemplatePlacer {
 
         try {
             StructureTemplateManager manager = level.getStructureManager();
-            StructureTemplate template = manager.getOrCreate(definition.getStructure());
+            StructureTemplate template = manager.get(definition.getStructure()).orElse(null);
+            if (template == null) {
+                return false;
+            }
             StructurePlaceSettings settings = new StructurePlaceSettings()
                     .setMirror(Mirror.NONE)
                     .setRotation(Rotation.NONE)

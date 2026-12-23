@@ -1,7 +1,6 @@
 package com.y271727uy.ranch_festival.client
 
 import com.y271727uy.ranch_festival.dimension.DimensionRegistry
-import com.y271727uy.ranch_festival.season.SeasonAccessChecker
 import com.y271727uy.ranch_festival.season.SeasonApiHelper
 import net.minecraft.network.chat.Component
 import net.minecraft.world.level.Level
@@ -19,33 +18,36 @@ object FestivalTodayHint {
 
     @JvmStatic
     fun resolveTodayFestivalHint(level: Level?): FestivalTodayHintState? {
-        if (level == null || !SeasonApiHelper.hasSereneSeasons()) {
+        return resolveTodayFestivalHint(SeasonApiHelper.getSeasonSnapshot(level))
+    }
+
+    @JvmStatic
+    fun resolveTodayFestivalHint(snapshot: SeasonApiHelper.SeasonSnapshot?): FestivalTodayHintState? {
+        if (snapshot == null || snapshot.dayOfSeason() <= 0) {
             return null
         }
 
-        val currentDay = SeasonAccessChecker.getDayOfSeason(level)
-        if (currentDay <= 0) {
-            return null
-        }
+        val season = snapshot.season()
+        val subSeason = snapshot.subSeason()
+        val dayOfSeason = snapshot.dayOfSeason()
 
-        val seasonInfo = SeasonAccessChecker.getSeasonState(level)
         val festival = DimensionRegistry.all().firstOrNull { definition ->
             val festivalNameKey = definition.festivalNameKey
             !festivalNameKey.isNullOrBlank() &&
-                definition.matchesSeason(seasonInfo.season) &&
-                definition.matchesSubSeason(seasonInfo.subSeason) &&
-                definition.matchesDay(currentDay)
+                definition.matchesSeason(season) &&
+                definition.matchesSubSeason(subSeason) &&
+                definition.matchesDay(dayOfSeason)
         } ?: return null
 
         val festivalNameKey = festival.festivalNameKey ?: return null
-        val stableKey = buildString {
+        val stableKey = buildString(48) {
             append(festivalNameKey)
             append('|')
-            append(seasonInfo.season)
+            append(season)
             append('|')
-            append(seasonInfo.subSeason)
+            append(subSeason)
             append('|')
-            append(currentDay)
+            append(dayOfSeason)
         }
 
         return FestivalTodayHintState(

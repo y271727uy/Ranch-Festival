@@ -1,230 +1,153 @@
 package com.y271727uy.ranch_festival.season;
 
 import com.y271727uy.ranch_festival.RanchFestivalMod;
+import javax.annotation.Nullable;
+import javax.annotation.ParametersAreNonnullByDefault;
+import net.minecraft.MethodsReturnNonnullByDefault;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.Level;
 import net.minecraftforge.fml.ModList;
-
-import java.lang.reflect.Method;
+import sereneseasons.api.season.ISeasonState;
+import sereneseasons.api.season.Season;
+import sereneseasons.api.season.SeasonHelper;
 
 /**
- * 封装 Serene Seasons API 的工具类。
- * 这里只保留当前实际使用的季节 / 子季节 / 日数查询入口。
+ * 按需加载的 Serene Seasons 集成工具类。
+ * 仅在首次实际查询时检测模组是否已加载，并通过延迟加载的内部桥接类直接调用 API，避免反射开销。
  */
+@ParametersAreNonnullByDefault
+@MethodsReturnNonnullByDefault
 public final class SeasonApiHelper {
-
-    private static Class<?> seasonHelperClass;
-    private static Method getCurrentSubSeasonMethod;
-    private static Method getDayOfSeasonMethod;
-    private static Method getCurrentSeasonMethod;
-    private static boolean initialized;
-    private static boolean apiAvailable;
-
-    static {
-        initializeReflection();
-    }
+    private static final String SERENE_SEASONS_MOD_ID = "sereneseasons";
+    private static volatile Boolean sereneSeasonsLoaded;
 
     private SeasonApiHelper() {
     }
 
-    private static void initializeReflection() {
-        if (initialized) {
-            return;
-        }
-
-        if (hasSereneSeasons()) {
-            // continue
-        } else {
-            initialized = true;
-            return;
-        }
-
-        try {
-            String[] possibleClassNames = {
-                    "sereneseasons.helper.SeasonHelper",
-                    "sereneseasons.api.season.SeasonHelper",
-                    "sereneseasons.core.CommonProxy",
-                    "sereneseasons.asm.ASMQueries"
-            };
-
-            for (String className : possibleClassNames) {
-                try {
-                    seasonHelperClass = Class.forName(className);
-                    RanchFestivalMod.LOGGER.debug("Found Serene Seasons class: {}", className);
-                    break;
-                } catch (ClassNotFoundException ignored) {
-                    // Try next class name.
-                }
-            }
-
-            if (seasonHelperClass != null) {
-                String[] possibleGetCurrentSubSeasonMethods = {"getCurrentSubSeason", "getSubSeason"};
-                String[] possibleGetDayOfSeasonMethods = {"getDayOfSeason", "getSeasonDay"};
-                String[] possibleGetCurrentSeasonMethods = {"getCurrentSeason", "getSeason"};
-
-                for (String methodName : possibleGetCurrentSubSeasonMethods) {
-                    try {
-                        getCurrentSubSeasonMethod = seasonHelperClass.getMethod(methodName);
-                        break;
-                    } catch (NoSuchMethodException e) {
-                        try {
-                            getCurrentSubSeasonMethod = seasonHelperClass.getMethod(methodName, Level.class);
-                            break;
-                        } catch (NoSuchMethodException ignored) {
-                            // Try next method name.
-                        }
-                    }
-                }
-
-                for (String methodName : possibleGetDayOfSeasonMethods) {
-                    try {
-                        getDayOfSeasonMethod = seasonHelperClass.getMethod(methodName);
-                        break;
-                    } catch (NoSuchMethodException e) {
-                        try {
-                            getDayOfSeasonMethod = seasonHelperClass.getMethod(methodName, Level.class);
-                            break;
-                        } catch (NoSuchMethodException ignored) {
-                            // Try next method name.
-                        }
-                    }
-                }
-
-                for (String methodName : possibleGetCurrentSeasonMethods) {
-                    try {
-                        getCurrentSeasonMethod = seasonHelperClass.getMethod(methodName);
-                        break;
-                    } catch (NoSuchMethodException e) {
-                        try {
-                            getCurrentSeasonMethod = seasonHelperClass.getMethod(methodName, Level.class);
-                            break;
-                        } catch (NoSuchMethodException ignored) {
-                            // Try next method name.
-                        }
-                    }
-                }
-
-                apiAvailable = getCurrentSubSeasonMethod != null
-                        && getDayOfSeasonMethod != null
-                        && getCurrentSeasonMethod != null;
-
-                if (!apiAvailable) {
-                    RanchFestivalMod.LOGGER.warn("Serene Seasons reflection helper initialized partially; season info APIs are unavailable");
-                }
-            }
-        } catch (Exception e) {
-            RanchFestivalMod.LOGGER.error("Error initializing Serene Seasons API", e);
-        }
-
-        initialized = true;
-    }
-
     /**
-     * 检查 Serene Seasons 是否可用。
+     * 检查 Serene Seasons 是否已加载（首次查询后缓存结果）。
      */
     public static boolean hasSereneSeasons() {
-        boolean loaded = ModList.get().isLoaded("sereneseasons");
-        if (!loaded) {
-            RanchFestivalMod.LOGGER.debug("Serene Seasons is not loaded");
-        } else {
-            RanchFestivalMod.LOGGER.debug("Serene Seasons is loaded");
+        Boolean cached = sereneSeasonsLoaded;
+        if (cached != null) {
+            return cached;
         }
+
+        boolean loaded = ModList.get().isLoaded(SERENE_SEASONS_MOD_ID);
+        sereneSeasonsLoaded = loaded;
+        RanchFestivalMod.LOGGER.debug("Serene Seasons integration status: {}", loaded ? "loaded" : "not loaded");
         return loaded;
     }
 
-    /**
-     * 获取当前子季节。
-     */
-    public static Object getCurrentSubSeason() {
-        initializeReflection();
-
-        if (!apiAvailable || getCurrentSubSeasonMethod == null) {
-            RanchFestivalMod.LOGGER.debug("getCurrentSubSeason method is not available");
+    @Nullable
+    public static ISeasonState getSeasonState(@Nullable Level level) {
+        if (level == null || !hasSereneSeasons()) {
             return null;
         }
-
-        try {
-            Object result;
-            if (getCurrentSubSeasonMethod.getParameterCount() == 0) {
-                result = getCurrentSubSeasonMethod.invoke(null);
-            } else {
-                result = getCurrentSubSeasonMethod.invoke(null, (Level) null);
-            }
-            return result;
-        } catch (Exception e) {
-            RanchFestivalMod.LOGGER.error("Error calling getCurrentSubSeason", e);
-            return null;
-        }
+        return SereneSeasonsBridge.getSeasonState(level);
     }
 
-    /**
-     * 获取当前季节的第几天。
-     */
-    public static int getDayOfSeason() {
-        initializeReflection();
+    @Nullable
+    public static SeasonSnapshot getSeasonSnapshot(@Nullable Level level) {
+        if (level == null || !hasSereneSeasons()) {
+            return null;
+        }
+        return SereneSeasonsBridge.getSnapshot(level);
+    }
 
-        if (!apiAvailable || getDayOfSeasonMethod == null) {
-            RanchFestivalMod.LOGGER.debug("getDayOfSeason method is not available");
+    public static int getDayOfSeason(@Nullable Level level) {
+        if (level == null || !hasSereneSeasons()) {
             return -1;
         }
+        return SereneSeasonsBridge.getDayOfSeason(level);
+    }
 
-        try {
-            Object result;
-            if (getDayOfSeasonMethod.getParameterCount() == 0) {
-                result = getDayOfSeasonMethod.invoke(null);
-            } else {
-                result = getDayOfSeasonMethod.invoke(null, (Level) null);
-            }
-
-            if (result instanceof Integer day) {
-                return day;
-            }
-
-            RanchFestivalMod.LOGGER.warn("getDayOfSeason returned unexpected type: {}", result != null ? result.getClass() : "null");
-            return -1;
-        } catch (Exception e) {
-            RanchFestivalMod.LOGGER.error("Error calling getDayOfSeason", e);
+    public static int getTicksUntilDayEnds(@Nullable Level level) {
+        if (level == null || !hasSereneSeasons()) {
             return -1;
         }
+        return SereneSeasonsBridge.getTicksUntilDayEnds(level);
     }
 
-    /**
-     * 获取当前季节。
-     */
-    public static Object getCurrentSeason() {
-        initializeReflection();
-
-        if (!apiAvailable || getCurrentSeasonMethod == null) {
-            RanchFestivalMod.LOGGER.debug("getCurrentSeason method is not available");
-            return null;
-        }
-
-        try {
-            Object result;
-            if (getCurrentSeasonMethod.getParameterCount() == 0) {
-                result = getCurrentSeasonMethod.invoke(null);
-            } else {
-                result = getCurrentSeasonMethod.invoke(null, (Level) null);
+    public static Level resolveSeasonLevel(Level level) {
+        if (level instanceof ServerLevel serverLevel) {
+            ServerLevel overworld = serverLevel.getServer().getLevel(Level.OVERWORLD);
+            if (overworld != null) {
+                return overworld;
             }
-            return result;
-        } catch (Exception e) {
-            RanchFestivalMod.LOGGER.error("Error calling getCurrentSeason", e);
-            return null;
         }
+        return level;
+    }
+
+    public record SeasonSnapshot(
+            Season season,
+            Season.SubSeason subSeason,
+            int dayOfSeason,
+            int ticksUntilDayEnds
+    ) {
     }
 
     /**
-     * 获取当前子季节的字符串表示。
+     * 仅在 Serene Seasons 已加载且发生实际查询时才会由 JVM 按需加载的直接调用桥接类。
      */
-    public static String getCurrentSubSeasonString() {
-        Object subSeason = getCurrentSubSeason();
-        return subSeason != null ? subSeason.toString() : "UNKNOWN";
-    }
+    private static final class SereneSeasonsBridge {
+        private SereneSeasonsBridge() {
+        }
 
-    /**
-     * 获取当前季节的字符串表示。
-     */
-    public static String getCurrentSeasonString() {
-        Object season = getCurrentSeason();
-        return season != null ? season.toString() : "UNKNOWN";
+        private static ISeasonState getSeasonState(Level level) {
+            return SeasonHelper.getSeasonState(resolveSeasonLevel(level));
+        }
+
+        private static SeasonSnapshot getSnapshot(Level level) {
+            ISeasonState state = getSeasonState(level);
+            return new SeasonSnapshot(
+                    state.getSeason(),
+                    state.getSubSeason(),
+                    computeDayOfSeason(state),
+                    computeTicksUntilDayEnds(state)
+            );
+        }
+
+        private static int getDayOfSeason(Level level) {
+            return computeDayOfSeason(getSeasonState(level));
+        }
+
+        private static int getTicksUntilDayEnds(Level level) {
+            return computeTicksUntilDayEnds(getSeasonState(level));
+        }
+
+        private static int computeDayOfSeason(ISeasonState seasonInfo) {
+            int dayDuration = seasonInfo.getDayDuration();
+            int subSeasonDuration = seasonInfo.getSubSeasonDuration();
+            if (dayDuration <= 0 || subSeasonDuration <= 0) {
+                return -1;
+            }
+
+            int daysPerSubSeason = subSeasonDuration / dayDuration;
+            if (daysPerSubSeason <= 0) {
+                return -1;
+            }
+
+            int dayInSubSeason = (seasonInfo.getSeasonCycleTicks() / dayDuration) % daysPerSubSeason + 1;
+            int subSeasonIndex = switch (seasonInfo.getSubSeason()) {
+                case EARLY_SPRING, EARLY_SUMMER, EARLY_AUTUMN, EARLY_WINTER -> 0;
+                case MID_SPRING, MID_SUMMER, MID_AUTUMN, MID_WINTER -> 1;
+                case LATE_SPRING, LATE_SUMMER, LATE_AUTUMN, LATE_WINTER -> 2;
+            };
+
+            return subSeasonIndex * daysPerSubSeason + dayInSubSeason;
+        }
+
+        private static int computeTicksUntilDayEnds(ISeasonState seasonInfo) {
+            int dayDuration = seasonInfo.getDayDuration();
+            int seasonCycleTicks = seasonInfo.getSeasonCycleTicks();
+            if (dayDuration <= 0 || seasonCycleTicks < 0) {
+                return -1;
+            }
+
+            int ticksIntoCurrentDay = seasonCycleTicks % dayDuration;
+            int ticksRemaining = dayDuration - ticksIntoCurrentDay;
+            return ticksRemaining > 0 ? ticksRemaining : dayDuration;
+        }
     }
 }

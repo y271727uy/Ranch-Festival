@@ -19,12 +19,12 @@ public final class MobSpawnHandler {
 
     @SubscribeEvent
     public static void onMobSpawn(MobSpawnEvent.FinalizeSpawn event) {
-        DimensionDefinition definition = DimensionRegistry.findByDimension(event.getLevel().getLevel().dimension());
-        if (definition == null || Boolean.TRUE.equals(definition.getMobSpawn())) {
+        if (event.getSpawnType() != MobSpawnType.NATURAL) {
             return;
         }
 
-        if (event.getSpawnType() != MobSpawnType.NATURAL) {
+        DimensionDefinition definition = DimensionRegistry.findByDimension(event.getLevel().getLevel().dimension());
+        if (definition == null || Boolean.TRUE.equals(definition.getMobSpawn())) {
             return;
         }
 

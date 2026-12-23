@@ -1,7 +1,7 @@
 package com.y271727uy.ranch_festival.season;
 
-import com.y271727uy.ranch_festival.RanchFestivalMod;
 import com.y271727uy.ranch_festival.Config;
+import com.y271727uy.ranch_festival.RanchFestivalMod;
 import com.y271727uy.ranch_festival.dimension.DimensionAccessController;
 import com.y271727uy.ranch_festival.dimension.DimensionTeleporter;
 import net.minecraft.network.chat.Component;
@@ -13,6 +13,8 @@ import net.minecraftforge.fml.common.Mod;
 
 @Mod.EventBusSubscriber(modid = RanchFestivalMod.MODID, bus = Mod.EventBusSubscriber.Bus.FORGE)
 public final class FestivalDimensionWatcher {
+    private static final int CHECK_INTERVAL_TICKS = 20;
+
     private FestivalDimensionWatcher() {
     }
 
@@ -26,7 +28,7 @@ public final class FestivalDimensionWatcher {
             return;
         }
 
-        if ((serverPlayer.tickCount & 19) != 0) {
+        if (serverPlayer.tickCount % CHECK_INTERVAL_TICKS != 0) {
             return;
         }
 
@@ -49,21 +51,28 @@ public final class FestivalDimensionWatcher {
 
     private static void syncOrEnforce(ServerPlayer serverPlayer) {
         if (!Config.enableTheDimensionSeasonLock) {
-            FestivalStayState.clear(serverPlayer);
+            if (FestivalStayState.isTracked(serverPlayer)) {
+                FestivalStayState.clear(serverPlayer);
+            }
             return;
         }
 
         var currentLevel = serverPlayer.serverLevel();
+        boolean managedDimension = DimensionAccessController.isManagedDimension(currentLevel.dimension());
+        Integer entryDay = FestivalStayState.getEntryDay(serverPlayer);
+
+        // 玩家不在节日维度且没有滞留记录时，直接跳过季节查询
+        if (!managedDimension && entryDay == null) {
+            return;
+        }
+
         int currentDay = SeasonAccessChecker.getDayOfSeason(currentLevel);
         if (currentDay <= 0) {
             return;
         }
 
-        boolean managedDimension = DimensionAccessController.isManagedDimension(currentLevel.dimension());
-        Integer entryDay = FestivalStayState.getEntryDay(serverPlayer);
-
         if (!managedDimension) {
-            if (entryDay != null && FestivalStayState.isExpired(serverPlayer, currentDay)) {
+            if (currentDay != entryDay) {
                 FestivalStayState.clear(serverPlayer);
             }
             return;
@@ -74,7 +83,7 @@ public final class FestivalDimensionWatcher {
             return;
         }
 
-        if (!FestivalStayState.isExpired(serverPlayer, currentDay)) {
+        if (currentDay == entryDay) {
             return;
         }
 
@@ -91,5 +100,3 @@ public final class FestivalDimensionWatcher {
         );
     }
 }
-
-
